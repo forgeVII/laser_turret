@@ -3,6 +3,16 @@
 > Photos are added as they arrive. Videos and social posts stay reserved until linked.
 > Keep the folder structure so links can be dropped in without reshuffling docs.
 
+## Diagrams
+
+Generated technical figures in `media/diagrams/`:
+
+| File | Caption | Status |
+|---|---|---|
+| `media/diagrams/architecture-signal-flow.png` | Three-tier PC / ESP32 / STM32 architecture and signal flow | added |
+| `media/diagrams/circuit-interface.png` | Electronic interface, STM32 pin map, and BC547 laser driver | added |
+| `media/diagrams/kinematics-envelope.png` | Tilt-first mechanical chain and locked safe working envelope | added |
+
 ## Photos
 
 Store in `media/photos/`, then link here.
