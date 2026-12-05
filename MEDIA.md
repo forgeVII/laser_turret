@@ -11,6 +11,7 @@ Generated technical figures in `media/diagrams/`:
 |---|---|---|
 | `media/diagrams/architecture-signal-flow.png` | Three-tier PC / ESP32 / STM32 architecture and signal flow | added |
 | `media/diagrams/circuit-interface.png` | Electronic interface, STM32 pin map, and BC547 laser driver | added |
+| `media/diagrams/turret-schematic.jpg` | Complete turret circuit schematic and 12-pin header allocation | added |
 | `media/diagrams/kinematics-envelope.png` | Tilt-first mechanical chain and locked safe working envelope | added |
 
 ## Photos

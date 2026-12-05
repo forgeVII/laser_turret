@@ -72,6 +72,10 @@ An existing external dual-rail 5 V bench supply was used for testing. Its photo,
 
 ![Electronic Interface, Pin Map and Low-Side Laser Driver](media/diagrams/circuit-interface.png)
 
+### Circuit Schematic (STM32 Blue Pill, 12-Pin Interface Header & BC547 Driver)
+
+![Turret Circuit Schematic and Header Pin Allocation](media/diagrams/turret-schematic.jpg)
+
 ### Locked STM32 GPIO & Interface Header
 
 | Pin / Header | Function | Electrical Connection |
