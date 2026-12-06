@@ -13,6 +13,8 @@ Generated technical figures in `media/diagrams/`:
 | `media/diagrams/circuit-interface.png` | Electronic interface, STM32 pin map, and BC547 laser driver | added |
 | `media/diagrams/turret-schematic.jpg` | Complete turret circuit schematic and 12-pin header allocation | added |
 | `media/diagrams/kinematics-envelope.png` | Tilt-first mechanical chain and locked safe working envelope | added |
+| `media/diagrams/digital-twin-wokwi-circuit.png` | Upgraded Wokwi STM32 Digital Twin circuit (dual 20×4 LCDs, 3 servos, stick, pot, HC-SR04, blinking laser LED) | added 2026-12-06 |
+| `media/diagrams/digital-twin-dashboard.jpg` | 60 FPS Python 3D Ballistic Digital Twin Dashboard (3D wind+drag trajectory, Top-Down radar, Elevation view) | added 2026-12-06 |
 
 ## Photos
 

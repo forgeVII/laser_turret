@@ -2,7 +2,7 @@
 
 > Single source of truth for this project. Read this first when resuming.
 > Repo: `C:\learning\projects\embedded\laser_turret` · remote `https://github.com/forgeVII/laser_turret` (public)
-> Last updated: 2026-11-23
+> Last updated: 2026-12-06
 
 ---
 
@@ -441,12 +441,9 @@ Test log: `simulation/bridge_test_result.txt`.
 
 ## 8. Git state
 
-- `d8b2979` baseline simulator.
-- `a8fd62e` face recognition — **local, not pushed**.
-- Working tree (uncommitted): `simulation/main.py`, `common/kinematics.py`,
-  `common/turret_link.py`, `test_bridge.py`, `test_loopback.py`, `CONTEXT.md`,
-  `mini_test/`, `firmware/` sketches and `firmware/esp32_bridge_archive/`.
-- **Commit/push only if explicitly asked.**
+- `b308e43` pushed baseline hardware + diagrams + README/MEDIA updates to `origin/main` (`forgeVII/laser_turret`).
+- Active updated project deliverables: `digital_twin/`, `simulation/main.py` (Mode 1 `KEY [PROJ]` 3D drag/crosswind), `report/`, `media/diagrams/digital-twin-*`, `README.md`, `CONTEXT.md`, `TRACKER.md`, `MEDIA.md`.
+- Local rollback copies (`*_backup.py`, `*_backup.ino`), `digital_twin/.pio/`, `simulation/*.onnx`, build outputs, and stale test logs stay gitignored/unpublished.
 
 ---
 
@@ -671,3 +668,29 @@ torso centre with the existing IK/bias/smoothing path.
 **Verified:** py_compile PASS; runtime PASS; injected event test confirmed drag
 from `(1002,426)` to `(100,215)`, `P` set `show_pip=False`, and drag flag cleared —
 no exceptions. Live check pending. No commit or push.
+
+---
+
+## 18. Upgraded Wokwi + Python 3D Ballistic Digital Twin (2026-12-06)
+
+Added full synchronized ballistic + laser simulation in `digital_twin/`:
+
+- **Wokwi STM32 Blue Pill (`digital_twin/diagram.json` + `src/main.cpp`):**
+  - Dual `20×4` I2C LCDs (`PB6/PB7` @ `400 kHz`): `0x27` (Enemy coordinates, speed `v`, crosswind `W`, ultrasonic `US`, `SET PAN/TLT`, `MV:` hints) & `0x26` (Live pan/tilt, mode, laser, trigger, hit count).
+  - Manual-first startup synced with dashboard; joystick (`PA3/PA4/PB1` on `3.3 V`) uses deadzone + quadratic curve + hold ramp (`0.85°/15 ms`) for smooth precision aiming.
+  - Bullet speed potentiometer (`PB0` on `3.3 V`, `35–95 m/s`), `HC-SR04` range override (`PB10/PB11`), Cannon Trigger Servo (`PA8`, `20°` rest / `75°` pull), 3 pushbuttons (`PB5 SHOOT`, `PB9 NEXT TGT`, `PB8 MAN/AUTO`), 4 status LEDs (`PB12–15`), and normal Laser LED (`PA2 → 220 Ω → ledLaser` with `460/240 ms` aim pulse blink & `140 ms` rapid shoot-down blink).
+  - Static-target sequential pool (moving mode removed) with auto-assigned quadratic drag `kd` and sideways crosswind `windX`, solved via 3-pass coupled 3D solver (`evalAzDriftAtRange` + `solveBallistics`) and streamed via 23-field `MCU,...` serial telemetry (`~40 Hz`).
+- **60 FPS Python Dashboard (`digital_twin/dashboard/`):**
+  - Synchronized `MANUAL` / `AUTO` state tracking Wokwi as master; interactive `v0`, `k_d`, and `W_x` (`±` step buttons), 2.5D Battlefield + Top-Down Radar + Wide Side Elevation views plotting straight optical bore ray vs. 3D RK4 wind-drifted curved trajectory.
+- **Verified:** `pio run` (`bluepill_f103c8`, `RAM 11.6%`, `Flash 70.1%`), 3D RK4 `wind_x=+12.0 m/s` solver test (`0.092 m` trajectory error), `29`-net `diagram.json` check, and headless demo render PASS.
+
+---
+
+## 19. Physical Simulator Mode 1 `KEY [PROJ]` 3D Drag & Crosswind (2026-12-06)
+
+Upgraded Mode 1 `KEY` mode (`B` key toggle `key_proj_mode`) in `simulation/main.py`:
+
+- Static Target `A` spawns automatically inside the wall view; `proj_drag_k` (`0.008–0.020`) and `proj_wind_x` (`±6.0–15.0 m/s`) are auto-assigned per target.
+- Manual HUD buttons in `proj_ui_rects` (`-`, `+`, `SET` numeric entry) allow manual assignment of Distance (`D`, m) and Bullet Speed (`v0`, m/s), plus `NEXT` button.
+- Coupled 3D RK2 wind+drag solver (`_proj_eval_impact_3d`, `_recalc_proj_solution`) computes Point B above and sideways into the wind from Target A (with the center/aim cyan trajectory line removed from the wall overlay so operators aim purely manually onto Point B / `IMP`), triggering a `0.72 s` double physical laser blink (`F → S → F → S → F → S`) on Shoot-Down.
+- **Verified:** `python -m py_compile simulation/main.py` and extracted `_proj_eval_impact_3d` wind solver convergence check (`B=(0.33°, 9.10°)` hitting `A=(5.00°, 2.00°)`) PASS.

@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "author": "Harish Chand (forgeVII)",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-stm32-bluepill", "id": "stm32", "top": 209.84, "left": 140.37, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lblTilt",
+      "top": -9.6,
+      "left": 1209.6,
+      "attrs": { "text": "TILT SERVO Y (PA0)" }
+    },
+    { "type": "wokwi-servo", "id": "servoTilt", "top": -50, "left": 1017.6, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lblPan",
+      "top": 115.2,
+      "left": 1209.6,
+      "attrs": { "text": "PAN SERVO X (PA1)" }
+    },
+    { "type": "wokwi-servo", "id": "servoPan", "top": 74.8, "left": 1017.6, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lblUs",
+      "top": -326.4,
+      "left": 9.6,
+      "attrs": { "text": "ULTRASONIC RANGE (PB10/11)" }
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "us1",
+      "top": -296.1,
+      "left": 34.3,
+      "attrs": { "distance": "160" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lblJoy",
+      "top": 230.4,
+      "left": 1008,
+      "attrs": { "text": "MANUAL STICK (PA3/PA4/PB1)" }
+    },
+    { "type": "wokwi-analog-joystick", "id": "joy1", "top": 268.2, "left": 1051.8, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lblPot",
+      "top": 278.4,
+      "left": 1190.4,
+      "attrs": { "text": "SPEED v0 (PB0)" }
+    },
+    { "type": "wokwi-potentiometer", "id": "potV0", "top": 305.9, "left": 1199.8, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lblLaser",
+      "top": 412.8,
+      "left": 384,
+      "attrs": { "text": "LASER LED (PA2)" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rLaserLim",
+      "top": 473.8,
+      "left": 546.35,
+      "rotate": 270,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledLaser",
+      "top": 399.6,
+      "left": 522.2,
+      "attrs": { "color": "red", "label": "LASER" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lblLcdAim",
+      "top": -192,
+      "left": 537.6,
+      "attrs": { "text": "ENEMY & TARGET SERVO GUIDE LCD (0x27)" }
+    },
+    {
+      "type": "wokwi-lcd2004",
+      "id": "lcdAim",
+      "top": -163.2,
+      "left": 537.6,
+      "attrs": { "pins": "i2c", "i2cAddress": "0x27" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnNext",
+      "top": 303.8,
+      "left": 537.6,
+      "attrs": { "color": "cyan", "label": "NEXT TGT (PB9)" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnMode",
+      "top": 303.8,
+      "left": 681.6,
+      "attrs": { "color": "yellow", "label": "MAN/AUTO (PB8)" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnFire",
+      "top": 303.8,
+      "left": 816,
+      "attrs": { "color": "red", "label": "SHOOT (PB5)" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rMan",
+      "top": 473.8,
+      "left": 863.15,
+      "rotate": 270,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledManual",
+      "top": 399.6,
+      "left": 839,
+      "attrs": { "color": "blue", "label": "ON TGT/MAN" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rOut",
+      "top": 473.8,
+      "left": 776.75,
+      "rotate": 270,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledOutRange",
+      "top": 399.6,
+      "left": 762.2,
+      "attrs": { "color": "orange", "label": "OUT RANGE" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rShoot",
+      "top": 473.8,
+      "left": 690.35,
+      "rotate": 270,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledShootDown",
+      "top": 399.6,
+      "left": 675.8,
+      "attrs": { "color": "green", "label": "SHOOT DOWN" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rDet",
+      "top": 473.8,
+      "left": 623.15,
+      "rotate": 270,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledDetected",
+      "top": 399.6,
+      "left": 599,
+      "attrs": { "color": "yellow", "label": "DETECTED" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lblTrig",
+      "top": -134.4,
+      "left": 1209.6,
+      "attrs": { "text": "CANNON TRIGGER SERVO (PA8)" }
+    },
+    { "type": "wokwi-servo", "id": "servoTrig", "top": -184.4, "left": 1017.6, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lblLcdLive",
+      "top": 48,
+      "left": 547.2,
+      "attrs": { "text": "LIVE MANUAL SERVO POSITION LCD (0x26)" }
+    },
+    {
+      "type": "wokwi-lcd2004",
+      "id": "lcdLive",
+      "top": 73.6,
+      "left": 533.6,
+      "attrs": { "pins": "i2c", "i2cAddress": "0x26" }
+    }
+  ],
+  "connections": [
+    [ "stm32:A9", "$serialMonitor:RX", "green", [ "h0" ] ],
+    [ "stm32:A10", "$serialMonitor:TX", "blue", [ "h0" ] ],
+    [ "stm32:A0", "servoTilt:PWM", "gold", [ "h74.87", "v-216", "v-361.36", "h672", "v231.56" ] ],
+    [ "stm32:A1", "servoPan:PWM", "orange", [ "h65.27", "v-577.36", "h691.2", "v365.96" ] ],
+    [ "stm32:A2", "rLaserLim:1", "yellow", [ "h55.67", "v163.2" ] ],
+    [ "rLaserLim:2", "ledLaser:A", "red", [ "v-8.4", "h-28.8" ] ],
+    [ "joy1:HORZ", "stm32:A3", "blue", [ "v182.4", "h-873.6", "v-230.4" ] ],
+    [ "joy1:VERT", "stm32:A4", "green", [ "v172.8", "h-854.4", "v-230.4" ] ],
+    [ "joy1:SEL", "stm32:B1", "purple", [ "v192", "h-854.4", "v-297.6" ] ],
+    [ "potV0:SIG", "stm32:B0", "cyan", [ "v39.6", "h-0.4", "v181.2", "h-988.8", "v-307.2" ] ],
+    [ "us1:TRIG", "stm32:B10", "teal", [ "v19.2", "h153.2", "v470.4" ] ],
+    [ "us1:ECHO", "stm32:B11", "violet", [ "v9.6", "h133.6", "v470.4" ] ],
+    [ "stm32:B6", "lcdAim:SCL", "cyan", [ "h-86.4", "v-448.3" ] ],
+    [ "lcdAim:SCL", "lcdLive:SCL", "cyan", [ "h-21.2", "v5.8", "v666.2" ] ],
+    [ "stm32:B7", "lcdAim:SDA", "lime", [ "h-96", "v-467.4" ] ],
+    [ "lcdAim:SDA", "lcdLive:SDA", "lime", [ "h-30.8", "v5.8", "v666.2" ] ],
+    [ "stm32:B9", "btnNext:1.l", "cyan", [ "h-19.2", "v48", "h163.2", "v-105.6" ] ],
+    [ "stm32:B8", "btnMode:1.l", "gold", [ "h-105.6", "v-172.8", "h249.6", "v105.6", "h384" ] ],
+    [ "stm32:B5", "btnFire:1.l", "red", [ "h-76.8", "v-153.6", "h230.4", "v105.6", "h508.8" ] ],
+    [
+      "stm32:A8",
+      "servoTrig:PWM",
+      "magenta",
+      [ "h-67.2", "v-86.4", "h121.17", "v-375.76", "h742.83", "v87.56" ]
+    ],
+    [ "stm32:B15", "rMan:1", "blue", [ "h-28.8", "v336", "h768" ] ],
+    [ "rMan:2", "ledManual:A", "blue", [ "v-8.4", "h-28.8" ] ],
+    [ "stm32:B14", "rOut:1", "orange", [ "h-38.4", "v307.2", "h691.2" ] ],
+    [ "rOut:2", "ledOutRange:A", "orange", [ "v1.2" ] ],
+    [ "stm32:B13", "rShoot:1", "green", [ "h-48", "v307.2", "h614.4" ] ],
+    [ "rShoot:2", "ledShootDown:A", "green", [ "v-8.4", "h-28.8" ] ],
+    [ "stm32:B12", "rDet:1", "yellow", [ "h-57.6", "v307.2", "h556.8" ] ],
+    [ "rDet:2", "ledDetected:A", "yellow", [ "v-8.4", "h-38.4" ] ],
+    [ "stm32:5V.1", "lcdAim:VCC", "red", [ "h-115.2", "v-505.7" ] ],
+    [ "lcdAim:VCC", "lcdLive:VCC", "red", [ "h-42.4", "v236.8" ] ],
+    [ "btnNext:2.r", "btnMode:2.l", "black", [ "h0" ] ],
+    [ "btnMode:2.r", "btnFire:2.l", "black", [ "h0" ] ],
+    [ "servoTrig:GND", "servoTilt:GND", "black", [ "h-38.4", "v134.4" ] ],
+    [ "servoTilt:GND", "servoPan:GND", "black", [ "h-38.4", "v124.8" ] ],
+    [ "servoTrig:V+", "servoTilt:V+", "red", [ "h-28.8", "v134.5" ] ],
+    [ "servoTilt:V+", "servoPan:V+", "red", [ "h-28.8", "v124.9" ] ],
+    [ "joy1:GND", "potV0:GND", "black", [ "v9.6", "h124.8" ] ],
+    [ "joy1:VCC", "potV0:VCC", "red", [ "v19.2", "h182.4" ] ],
+    [ "joy1:VCC", "stm32:3V3.2", "red", [ "v163.2", "h-825.6", "v-134.4" ] ],
+    [ "servoPan:GND", "joy1:GND", "black", [ "h-38.4", "v288", "h144" ] ],
+    [ "servoTrig:GND", "lcdAim:GND", "black", [ "h-38.4", "v-96", "h-451.2", "v99.2" ] ],
+    [ "lcdAim:GND", "lcdLive:GND", "black", [ "h-13.6", "v236.8" ] ],
+    [ "servoTrig:V+", "lcdAim:VCC", "red", [ "h-28.8", "v-115.1", "h-489.6", "v118.3" ] ],
+    [ "lcdLive:GND", "btnNext:2.l", "black", [ "h-9.6", "v230.2" ] ],
+    [ "ledLaser:C", "ledDetected:C", "black", [ "h-28.4", "v76.8", "h105.2" ] ],
+    [ "ledShootDown:C", "ledDetected:C", "black", [ "v76.8", "h-76.8" ] ],
+    [ "ledOutRange:C", "ledShootDown:C", "black", [ "v76.8", "h-86.4" ] ],
+    [ "ledManual:C", "ledOutRange:C", "black", [ "v76.8", "h-76.8" ] ],
+    [ "btnNext:2.l", "ledLaser:C", "black", [ "h-9.6", "v105.8" ] ],
+    [ "stm32:GND.2", "btnNext:2.l", "black", [ "v0", "h314.87", "v115.2" ] ],
+    [ "us1:GND", "lcdAim:GND", "black", [ "v0" ] ],
+    [ "us1:VCC", "lcdAim:VCC", "red", [ "v76.8" ] ]
+  ],
+  "serialMonitor": { "display": "always", "newline": "lf" },
+  "dependencies": {}
+}

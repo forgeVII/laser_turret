@@ -110,7 +110,7 @@ Because the Y (tilt) servo is bolted to the base (`2.5 cm` above floor) and carr
 
 | Key | Action |
 |---|---|
-| `1` | **MANUAL** — USB HID sticks (`G` toggles `STICK↔KEY`) or arrow keys; `Space` arms laser |
+| `1` | **MANUAL** — USB HID sticks (`G` toggles `STICK↔KEY`), arrows, `Space` arm, `B` toggles `KEY [PROJ]` (manual `D`/`v0` + auto drag/wind + `Enter` fire w/ 2× laser blink) |
 | `2` | **HAND / FACE** tracking on the user webcam (`T` toggles source; closed `FIST` arms hand mode) |
 | `3` | **ENEMY TRACK** on front/target camera (`T` cycles `HAND → FACE → BODY`; largest bbox wins) |
 | `Space` | MANUAL arm toggle — controls real laser + motion (defaults OFF on startup) |
@@ -138,25 +138,42 @@ Full key map, calibration constants, and UI details are in [`CONTEXT.md`](CONTEX
 
 ---
 
+## Digital Twin & 3D Ballistic Simulation (`digital_twin/` + Mode 1 `KEY [PROJ]`)
+
+Before or alongside running the physical hardware rig, the full system is simulated and verified using a **Wokwi STM32 Digital Twin** paired with a **60 FPS Python 3D Ballistic Dashboard** (`digital_twin/`):
+
+| Wokwi STM32 Blue Pill Circuit (`digital_twin/diagram.json`) | 60 FPS 3D Ballistic Dashboard (`digital_twin/dashboard/dashboard.py`) |
+|---|---|
+| ![Wokwi STM32 Digital Twin Circuit](media/diagrams/digital-twin-wokwi-circuit.png) | ![3D Ballistic Digital Twin Dashboard](media/diagrams/digital-twin-dashboard.jpg) |
+
+- **STM32 Wokwi Twin (`digital_twin/src/main.cpp`):** Boots in Manual Mode with dual `20×4` I2C LCDs (`0x27` enemy/aim guide + `0x26` live servo readout), analog joystick (`PA3/PA4/PB1`), speed pot (`PB0`), ultrasonic sensor (`PB10/PB11`), pan/tilt/trigger servos (`PA1/PA0/PA8`), blinking Laser LED (`PA2`), 4 status LEDs (`PB12–15`), and buttons (`PB5/PB8/PB9`). Supports hands-on Manual Mode and hands-off Auto Mode synced over serial (`115200` baud).
+- **3D Quadratic Air Drag & Sideways Crosswind:** Coupled 3D RK4 solver (`digital_twin/dashboard/ballistics.py`) computes both upward elevation lead and sideways wind drift (`W_x`), rendered live across the 2.5D Battlefield, Top-Down Radar, and Wide Side Elevation views.
+- **Physical Simulator Projectile Mode (`simulation/main.py` Mode 1 `KEY [PROJ]`):** Toggle `B` in Manual Key Mode to drive the real turret in a physical ballistic target challenge — assign target **Distance (`D`)** and **Bullet Speed (`v0`)** manually via HUD `-` / `+` / `SET` buttons, aim the real laser manually both upward and sideways into auto-assigned **Air Drag (`k_d`)** & **Crosswind (`W_x`)**, and fire with `Enter` (`2×` physical laser blink on Shoot-Down).
+
+---
+
 ## Firmware and Software
 
 | Folder | Target |
 |---|---|
+| `digital_twin/` | Wokwi STM32 Blue Pill firmware (`PlatformIO`) + 60 FPS 3D Ballistic Dashboard |
 | `firmware/turret_main/` | STM32 sub-degree servo + laser + `2 s` watchdog + `J0–J8` diagnostics |
 | `firmware/esp32_bridge/` | ESP32 SoftAP `TURRET_LINK` TCP-to-UART bridge + `ArduinoOTA` (port `3232`) |
 | `firmware/esp32_bridge_archive/` | Old pre-AP/BT sketches — reference only |
-| `simulation/` | PC DPI-aware Pygame tactical HUD, MediaPipe vision, and tilt-first kinematics |
+| `simulation/` | PC DPI-aware Pygame tactical HUD, MediaPipe vision, tilt-first kinematics & Mode 1 `KEY [PROJ]` |
+| `report/` | ECE hardcopy project report generator (`generate_report.py` → PDF) |
 
-> *Note:* Firmware and PC vision/HUD code were developed with AI and internet assistance to meet our hardware and protocol specifications; hardware assembly, interfacing, power isolation, calibration, and bench fault isolation were carried out and verified directly on the rig.
+> *Note:* Firmware, Digital Twin, and PC vision/HUD code were developed with AI and internet assistance to meet our hardware and protocol specifications; hardware assembly, interfacing, power isolation, calibration, and bench fault isolation were carried out and verified directly on the rig.
 
 ---
 
 ## Quick Start
 
-1. Power the external dual-rail `5 V` supply and join PC Wi-Fi to the open `TURRET_LINK` network.
-2. Run `python main.py` from `simulation/` (install dependencies from `simulation/requirements.txt`).
-3. The simulator connects to `192.168.4.1:8888` automatically (`L` forces a reconnect).
-4. `Tab` opens camera setup. `F9` windowed, `F10` fullscreen, `F11` toggle.
+1. **Digital Twin (optional / demo first):** Build `digital_twin/` with `pio run`, start Wokwi on `digital_twin/diagram.json`, and run `digital_twin/run_dashboard.bat` (or `python digital_twin/dashboard/dashboard.py --demo`).
+2. **Physical Turret:** Power the external dual-rail `5 V` supply and join PC Wi-Fi to the open `TURRET_LINK` network.
+3. Run `python main.py` from `simulation/` (install dependencies from `simulation/requirements.txt`).
+4. The simulator connects to `192.168.4.1:8888` automatically (`L` forces a reconnect).
+5. `Tab` opens camera setup. `F9` windowed, `F10` fullscreen, `F11` toggle.
 
 ---
 
@@ -164,16 +181,18 @@ Full key map, calibration constants, and UI details are in [`CONTEXT.md`](CONTEX
 
 ```
 laser_turret/
+├── digital_twin/               # Wokwi STM32 circuit + firmware + 3D ballistic dashboard
 ├── firmware/
 │   ├── turret_main/            # STM32 firmware
 │   ├── esp32_bridge/           # Wi-Fi SoftAP bridge + OTA
 │   └── esp32_bridge_archive/   # reference only
-├── simulation/                 # PC sim, vision, kinematics, HUD
+├── simulation/                 # PC sim, vision, kinematics, HUD, KEY [PROJ] mode
+├── report/                     # Hardcopy project report PDF + figure generators
 ├── media/
-│   ├── diagrams/               # architecture, circuit interface, kinematics diagrams
+│   ├── diagrams/               # architecture, circuit, kinematics & digital twin diagrams
 │   └── photos/                 # build photos
 ├── CONTEXT.md                  # full technical source of truth
-├── TRACKER.md                  # early build tracker
+├── TRACKER.md                  # project milestone tracker & changelog
 ├── UI_HANDOVER.md              # HUD constraints and display architecture
 ├── MEDIA.md                    # media slots and video links
 ├── LICENSE

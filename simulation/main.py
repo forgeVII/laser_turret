@@ -470,6 +470,221 @@ show_beam = False            # HUD beam/dot (also shown in STICK mode while disa
 current_mode = 1
 manual_input = "STICK"
 
+# --- Mode 1 KEY Projectile Challenge (Manual D/v0 buttons + Auto 3D Air Drag & Crosswind + 2x Laser Blink) ---
+key_proj_mode = False
+proj_tgt_num = 1
+proj_dist_m = 36.0      # Manually adjustable via HUD [-] / [+] / [SET] buttons
+proj_v0 = 50.0          # Manually adjustable via HUD [-] / [+] / [SET] buttons
+proj_drag_k = 0.012     # Auto-assigned random air drag (/m) per target
+proj_wind_x = 10.5      # Auto-assigned random crosswind (m/s) -> forces sideways + up alignment
+proj_az_a = 0.0
+proj_el_a = -4.0
+proj_az_b = 0.0
+proj_el_b = 4.0
+proj_reachable = True
+proj_hits = 0
+proj_shots = 0
+proj_feedback = ""
+proj_feedback_col = (255, 210, 60)
+proj_feedback_until = 0.0
+proj_blink_start = 0.0
+proj_blink_until = 0.0
+proj_respawn_at = 0.0
+proj_flight_traces = []
+proj_entry_field = None  # "dist" | "v0" | None
+proj_entry_text = ""
+proj_ui_rects = {}       # clickable logical rects updated each HUD draw
+
+
+def _proj_eval_impact_3d(launch_az_deg, launch_el_deg, horiz_r, v0, drag_k, wind_x):
+    """3D RK2 projectile with quadratic drag + crosswind -> (reached, az_imp, el_imp, flight_t, pts_3d)."""
+    ca, sa = math.cos(math.radians(launch_az_deg)), math.sin(math.radians(launch_az_deg))
+    ce, se = math.cos(math.radians(launch_el_deg)), math.sin(math.radians(launch_el_deg))
+    vx, vy, vz = v0 * ce * sa, v0 * ce * ca, v0 * se
+    if math.hypot(vx, vy) < 1.0:
+        return False, launch_az_deg, -45.0, 0.0, []
+    px, py, pz, t = 0.0, 0.0, 0.0, 0.0
+    dt_s = 0.03
+    pts = [(0.0, 0.0, 0.0)]
+    for _ in range(180):
+        rvx = vx - wind_x
+        spd = math.sqrt(rvx * rvx + vy * vy + vz * vz)
+        fd = drag_k * spd
+        ax1, ay1, az1 = -fd * rvx, -fd * vy, -9.81 - fd * vz
+
+        vx2, vy2, vz2 = vx + 0.5 * ax1 * dt_s, vy + 0.5 * ay1 * dt_s, vz + 0.5 * az1 * dt_s
+        rvx2 = vx2 - wind_x
+        spd2 = math.sqrt(rvx2 * rvx2 + vy2 * vy2 + vz2 * vz2)
+        fd2 = drag_k * spd2
+        ax2, ay2, az2 = -fd2 * rvx2, -fd2 * vy2, -9.81 - fd2 * vz2
+
+        nx = px + vx2 * dt_s
+        ny = py + vy2 * dt_s
+        nz = pz + vz2 * dt_s
+        vx += ax2 * dt_s
+        vy += ay2 * dt_s
+        vz += az2 * dt_s
+        t += dt_s
+
+        r0 = math.hypot(px, py)
+        r1 = math.hypot(nx, ny)
+        if r1 >= horiz_r:
+            f = (horiz_r - r0) / max(1e-5, r1 - r0)
+            hx = px + f * (nx - px)
+            hy = py + f * (ny - py)
+            hz = pz + f * (nz - pz)
+            t_hit = t - (1.0 - f) * dt_s
+            az_hit = math.degrees(math.atan2(hx, max(0.1, hy)))
+            el_hit = math.degrees(math.atan2(hz, max(0.5, horiz_r)))
+            pts.append((hx, hy, hz))
+            return True, az_hit, el_hit, t_hit, pts
+        px, py, pz = nx, ny, nz
+        pts.append((px, py, pz))
+        if pz < -35.0 or math.hypot(vx, vy) < 0.8:
+            break
+    return False, launch_az_deg, -45.0, t, pts
+
+
+def _recalc_proj_solution():
+    """Solve required Point B (both sideways az_b & upward el_b) for Target A under auto wind + drag."""
+    global proj_az_b, proj_el_b, proj_reachable
+    hr = proj_dist_m * math.cos(math.radians(proj_el_a))
+    lo, hi = proj_el_a - 2.0, 38.0
+    best_el = proj_el_a
+    best_err = 999.0
+    for _ in range(13):
+        mid = 0.5 * (lo + hi)
+        ok, _, el_imp, _, _ = _proj_eval_impact_3d(proj_az_a, mid, hr, proj_v0, proj_drag_k, 0.0)
+        if ok and abs(el_imp - proj_el_a) < best_err:
+            best_err = abs(el_imp - proj_el_a)
+            best_el = mid
+        if (not ok) or el_imp < proj_el_a:
+            lo = mid
+        else:
+            hi = mid
+
+    # Coupled 3D wind + elevation lead correction
+    sol_az = proj_az_a
+    ok_3d = False
+    el_imp = proj_el_a
+    for _ in range(4):
+        ok_3d, az_imp, el_imp, _, _ = _proj_eval_impact_3d(sol_az, best_el, hr, proj_v0, proj_drag_k, proj_wind_x)
+        if not ok_3d:
+            break
+        sol_az -= (az_imp - proj_az_a)
+        best_el -= (el_imp - proj_el_a) * 0.9
+    if ok_3d:
+        best_err = abs(el_imp - proj_el_a)
+
+    pan_b, tilt_b = kin.aim_at_direction(sol_az, best_el)
+    proj_az_b, proj_el_b = sol_az, best_el
+    proj_reachable = (ok_3d and best_err < 1.5 and abs(sol_az) <= 44.0 and best_el <= 30.0
+                      and PAN_MIN <= pan_b <= PAN_MAX and TILT_MIN <= tilt_b <= TILT_MAX)
+
+
+def _spawn_proj_target(advance_num=True):
+    """Auto-assign random air drag & crosswind + Target A on wall (keeps manual Speed & Distance)."""
+    global proj_tgt_num, proj_drag_k, proj_wind_x, proj_az_a, proj_el_a
+    global proj_respawn_at
+    if advance_num:
+        proj_tgt_num += 1
+    proj_respawn_at = 0.0
+
+    # Air drag & crosswind are always assigned automatically per target
+    proj_drag_k = round(random.uniform(0.008, 0.020), 3)
+    wmag = round(random.uniform(6.0, 15.0), 1)
+    proj_wind_x = wmag if random.random() < 0.5 else -wmag
+
+    for _ in range(25):
+        proj_az_a = round(random.uniform(-18.0, 18.0), 1)
+        proj_el_a = round(random.uniform(-10.0, 5.0), 1)
+        _recalc_proj_solution()
+        if proj_reachable:
+            break
+    print(f"[PROJ] TGT #{proj_tgt_num}: D={proj_dist_m:.1f}m v0={proj_v0:.1f}m/s "
+          f"drag={proj_drag_k:.3f} wind={proj_wind_x:+.1f}m/s -> "
+          f"need B dAZ={proj_az_b - proj_az_a:+.1f} dEL={proj_el_b - proj_el_a:+.1f}")
+
+
+def _set_proj_dist(val_m):
+    global proj_dist_m
+    proj_dist_m = max(12.0, min(90.0, round(val_m, 1)))
+    _recalc_proj_solution()
+
+
+def _set_proj_v0(val_spd):
+    global proj_v0
+    proj_v0 = max(22.0, min(110.0, round(val_spd, 1)))
+    _recalc_proj_solution()
+
+
+def _fire_proj_shot():
+    """Shoot along manual laser orientation; checks 3D wind+drag impact at Target A."""
+    global proj_shots, proj_hits, proj_feedback, proj_feedback_col, proj_feedback_until
+    global proj_blink_start, proj_blink_until, proj_respawn_at
+    global fire_flash_timer, hit_ring, hit_x, hit_y
+
+    if proj_respawn_at > 0.0:
+        return
+
+    mx, my = display_aim(servo_pan, servo_tilt)
+    cur_az, cur_el = kin.beam_angles(mx, my)
+    hr = proj_dist_m * math.cos(math.radians(proj_el_a))
+    ok, az_imp, el_imp, flight_t, pts_3d = _proj_eval_impact_3d(
+        cur_az, cur_el, hr, proj_v0, proj_drag_k, proj_wind_x
+    )
+
+    wall_pts = []
+    for px3, py3, pz3 in pts_3d[::2]:
+        r3 = max(0.5, math.hypot(px3, py3))
+        p_az = math.degrees(math.atan2(px3, max(0.1, py3)))
+        p_el = math.degrees(math.atan2(pz3, r3))
+        pa, pt = kin.aim_at_direction(p_az, p_el)
+        wall_pts.append(project_dot(pa, pt, WALL_X, WALL_Y, WALL_W, WALL_H))
+
+    imp_pan, imp_tilt = kin.aim_at_direction(az_imp, el_imp if ok else -30.0)
+    ix, iy = project_dot(imp_pan, imp_tilt, WALL_X, WALL_Y, WALL_W, WALL_H)
+    tgt_pan_a, tgt_tilt_a = kin.aim_at_direction(proj_az_a, proj_el_a)
+    tx, ty = project_dot(tgt_pan_a, tgt_tilt_a, WALL_X, WALL_Y, WALL_W, WALL_H)
+
+    proj_shots += 1
+    err_az = az_imp - proj_az_a
+    err_el = el_imp - proj_el_a
+    miss_deg = math.hypot(err_az, err_el) if ok else 99.0
+    hit_ok = ok and (miss_deg <= 2.6)
+
+    now_s = time.time()
+    if len(wall_pts) >= 2:
+        proj_flight_traces.append({
+            "pts": wall_pts, "start_t": now_s, "dur_t": max(0.24, min(0.70, flight_t)),
+        })
+
+    fire_flash_timer = 5
+    hit_ring = 1.0
+    hit_x = max(WALL_X + 2, min(WALL_X + WALL_W - 2, tx if hit_ok else ix))
+    hit_y = max(WALL_Y + 2, min(WALL_Y + WALL_H - 2, ty if hit_ok else iy))
+
+    if hit_ok:
+        proj_hits += 1
+        proj_blink_start = now_s
+        proj_blink_until = now_s + 0.72
+        proj_respawn_at = now_s + 0.76
+        proj_feedback = f"SHOOT DOWN! #{proj_tgt_num} HIT (LASER BLINK x2)"
+        proj_feedback_col = GREEN
+        print(f"[PROJ] SHOOT DOWN #{proj_tgt_num}! Blinking laser x2, spawning next...")
+    else:
+        if not ok or err_el < -2.0:
+            proj_feedback = "MISS: TOO LOW — POINT LASER ABOVE A"
+        elif err_el > 2.0:
+            proj_feedback = "MISS: TOO HIGH — LOWER LASER"
+        elif err_az < -2.0:
+            proj_feedback = "MISS: DRIFTED LEFT — AIM MORE RIGHT"
+        else:
+            proj_feedback = "MISS: DRIFTED RIGHT — AIM MORE LEFT"
+        proj_feedback_col = RED
+        proj_feedback_until = now_s + 2.0
+        print(f"[PROJ] {proj_feedback} (err az={err_az:+.1f} el={err_el:+.1f})")
+
 SERVO_MAX_VEL = 280.0        # unchanged: firmware is the real ~100 deg/s limit
 SERVO_MAX_ACCEL = 1800.0     # was 1400: quicker ramp, same top speed
 SERVO_GAIN = 8.0             # was 6: tighter small-error tracking
@@ -1466,6 +1681,67 @@ def draw_target_wall(surface, x, y, w, h):
         dline(surface, (255, 255, 255), (dot_x - cs, dot_y), (dot_x + cs, dot_y), 2)
         dline(surface, (255, 255, 255), (dot_x, dot_y - cs), (dot_x, dot_y + cs), 2)
 
+    if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+        # Target A on wall side + 3D crosswind + gravity trajectory curve from manual laser aim
+        tgt_pan_a, tgt_tilt_a = kin.aim_at_direction(proj_az_a, proj_el_a)
+        tx, ty = project_dot(tgt_pan_a, tgt_tilt_a, x, y, w, h)
+        tx = max(x + 14, min(x + w - 14, tx))
+        ty = max(y + 22, min(y + h - 26, ty))
+
+        mx_l, my_l = display_aim(servo_pan, servo_tilt)
+        cur_az, cur_el = kin.beam_angles(mx_l, my_l)
+        hr = proj_dist_m * math.cos(math.radians(proj_el_a))
+        ok_imp, az_imp, el_imp, _, _ = _proj_eval_impact_3d(
+            cur_az, cur_el, hr, proj_v0, proj_drag_k, proj_wind_x
+        )
+        imp_pan, imp_tilt = kin.aim_at_direction(az_imp, el_imp if ok_imp else -28.0)
+        ix, iy = project_dot(imp_pan, imp_tilt, x, y, w, h)
+        ix = max(x + 4, min(x + w - 4, ix))
+        iy = max(y + 20, min(y + h - 22, iy))
+        aligned = ok_imp and math.hypot(az_imp - proj_az_a, el_imp - proj_el_a) <= 2.6
+
+        t_col = GREEN if (proj_respawn_at > 0 or aligned) else (255, 165, 40)
+        dcircle(surface, t_col, (tx, ty), 14, 2)
+        dcircle(surface, t_col, (tx, ty), 5, 1)
+        draw_bracket(surface, (tx - 18, ty - 18, 36, 36), t_col, arm=7, thick=2)
+        w_dir = f"W:{proj_wind_x:+.0f}"
+        t_lbl = FONT_XS.render(f"A #{proj_tgt_num} (D:{proj_dist_m:.0f}m v0:{proj_v0:.0f} {w_dir})", True, t_col)
+        surface.blit(t_lbl, (max(x + 6, min(x + w - t_lbl.get_width() - 6, tx - t_lbl.get_width() // 2)), max(y + 20, ty + 20)))
+
+        if ok_imp:
+            dcircle(surface, GREEN if aligned else CYAN, (ix, iy), 6, 1)
+            dline(surface, CYAN, (ix - 8, iy), (ix + 8, iy), 1)
+            dline(surface, CYAN, (ix, iy - 8), (ix, iy + 8), 1)
+            i_lbl = FONT_XS.render("IMP", True, GREEN if aligned else CYAN)
+            surface.blit(i_lbl, (min(x + w - 34, ix + 9), max(y + 20, iy - 6)))
+
+        # Animated shot tracer arc
+        now_tr = time.time()
+        proj_flight_traces[:] = [tr for tr in proj_flight_traces if now_tr - tr["start_t"] <= tr["dur_t"] + 0.15]
+        for tr in proj_flight_traces:
+            pts = tr["pts"]
+            u = min(1.0, max(0.0, (now_tr - tr["start_t"]) / tr["dur_t"]))
+            idx_p = min(len(pts) - 1, int(u * (len(pts) - 1)))
+            dcircle(surface, (255, 230, 80), pts[idx_p], 4)
+
+        w_arrow = f"WIND {proj_wind_x:+.1f}m/s {'>>>' if proj_wind_x > 0 else '<<<'}"
+        banner_txt = (
+            "LOCKED ON A! PRESS ENTER TO SHOOT" if aligned else
+            (f"OUT OF REACH (INCREASE v0 OR LOWER D) | {w_arrow}" if not proj_reachable else
+             f"PROJ #{proj_tgt_num} | {w_arrow} k:{proj_drag_k:.3f} | AIM UP & INTO WIND -> ENTER")
+        )
+        banner_col = RED if not proj_reachable else (GREEN if aligned else YELLOW)
+        b_surf = FONT_XS.render(banner_txt, True, banner_col)
+        surface.blit(b_surf, (x + w - b_surf.get_width() - 8, y + 4))
+        if now_tr < proj_feedback_until or proj_respawn_at > 0:
+            fb_s = FONT_B.render(proj_feedback, True, proj_feedback_col)
+            fb_bg = pygame.Surface((fb_s.get_width() + 14, fb_s.get_height() + 8), pygame.SRCALPHA)
+            fb_bg.fill((8, 14, 10, 210))
+            fx0 = x + w // 2 - fb_bg.get_width() // 2
+            fy0 = y + 26
+            surface.blit(fb_bg, (fx0, fy0))
+            surface.blit(fb_s, (fx0 + 7, fy0 + 4))
+
     if hit_ring > 0:
         a = int(200 * hit_ring)
         hr = int(22 + 40 * (1.0 - hit_ring))
@@ -1598,9 +1874,44 @@ def draw_hud(surface, x, y, w=290):
                     (track_source == "FACE" and face_ok) or
                     (track_source == "BODY" and pose_ok))
     add("TRACK: " + track_source, MAGENTA if _track_ready else ORANGE, FONT_B)
+    proj_ui_rects.clear()
     if current_mode == 1:
-        add("INPUT: " + manual_input, GREEN if manual_input == "STICK" else CYAN, FONT_S)
-        if not laser_on and not centre_hold:
+        inp_lbl = "KEY [PROJ]" if (manual_input == "KEY" and key_proj_mode) else manual_input
+        add("INPUT: " + inp_lbl, YELLOW if (manual_input == "KEY" and key_proj_mode) else (GREEN if manual_input == "STICK" else CYAN), FONT_S)
+        if manual_input == "KEY" and key_proj_mode:
+            def draw_hud_btn(key_id, bx, by, bw, bh, lbl, active=False, col=CYAN):
+                r_btn = pygame.Rect(bx, by, bw, bh)
+                proj_ui_rects[key_id] = r_btn
+                drect(surface, (16, 46, 36) if active else (10, 22, 16), r_btn)
+                drect(surface, col if active else GREEN_DIM, r_btn, 1)
+                ts = FONT_XS.render(lbl, True, YELLOW if active else TEXT)
+                surface.blit(ts, (bx + (bw - ts.get_width()) // 2, by + (bh - ts.get_height()) // 2))
+
+            # Row 1: Manual Distance control + [-]/[+]/[SET]
+            d_txt = f"DIST:{proj_entry_text}_" if proj_entry_field == "dist" else f"DIST: {proj_dist_m:4.1f} m"
+            surface.blit(FONT_XS.render(d_txt, True, YELLOW if proj_entry_field == "dist" else CYAN), (x + 10, py + 1))
+            draw_hud_btn("d_m", x + w - 96, py, 24, 14, "-", col=CYAN)
+            draw_hud_btn("d_p", x + w - 69, py, 24, 14, "+", col=CYAN)
+            draw_hud_btn("d_set", x + w - 42, py, 34, 14, "SET", active=(proj_entry_field == "dist"), col=YELLOW)
+            py += 16
+
+            # Row 2: Manual Speed control + [-]/[+]/[SET]
+            v_txt = f"SPD :{proj_entry_text}_" if proj_entry_field == "v0" else f"SPD : {proj_v0:4.1f} m/s"
+            surface.blit(FONT_XS.render(v_txt, True, YELLOW if proj_entry_field == "v0" else CYAN), (x + 10, py + 1))
+            draw_hud_btn("v_m", x + w - 96, py, 24, 14, "-", col=CYAN)
+            draw_hud_btn("v_p", x + w - 69, py, 24, 14, "+", col=CYAN)
+            draw_hud_btn("v_set", x + w - 42, py, 34, 14, "SET", active=(proj_entry_field == "v0"), col=YELLOW)
+            py += 16
+
+            # Row 3: Auto-assigned Air Drag & Crosswind + [NEXT] button
+            surface.blit(FONT_XS.render(f"AUTO k:{proj_drag_k:.3f} W:{proj_wind_x:+.1f}m/s", True, (255, 165, 40)), (x + 10, py + 1))
+            draw_hud_btn("next_t", x + w - 46, py, 38, 14, "NEXT", col=GREEN)
+            py += 16
+
+            # Row 4: Required sideways + upward lead and score
+            lead_txt = f"LEAD S:{proj_az_b - proj_az_a:+.1f}d UP:{proj_el_b - proj_el_a:+.1f}d  {proj_hits}/{proj_shots}"
+            add(lead_txt, GREEN if proj_reachable else RED, FONT_XS)
+        elif not laser_on and not centre_hold:
             add("PRESS SPACE TO ARM", YELLOW, FONT_S)
         if joy is not None:
             add("STICK: " + joy.get_name(), GRAY, FONT_XS)
@@ -1637,21 +1948,22 @@ def draw_hud(surface, x, y, w=290):
     rows = [
         ("1 MAN", "2 HAND", "3 ENEMY"),
         ("R CTR", "[ ] CM", "N TYPE"),
-        ("T SRC", "G I/O", "Z ZERO"),
+        ("T SRC", "G I/O", "B PROJ"),
         ("M MASK", "H DOT", "P PIP"),
-        ("C CTR", "E ENROLL", "+/- THR"),
+        ("C CTR", "E ENROLL", "Z ZERO"),
         ("Y TCAM", "U UCAM", "L LINK"),
         (", . HFOV", "; ' VFOV", "V URL"),
         ("SPACE", "ENTER", "ARROWS / ESC"),
         ("F9 WINDOW", "F10 FULL", "F11 TOGGLE"),
     ]
     col_w = w // 3
+    row_step = FONT_XS.get_height() + (1 if (current_mode == 1 and manual_input == "KEY" and key_proj_mode) else 2)
     for left, mid, right in rows:
         for j, txt in enumerate((left, mid, right)):
             if txt:
                 surface.blit(FONT_XS.render(txt, True, GRAY),
                              (x + 8 + j * col_w, py))
-        py += FONT_XS.get_height() + 2
+        py += row_step
 
 
 _grab_joystick()
@@ -1675,6 +1987,30 @@ while running:
             if not tab_hit and show_pip and pip_rect.collidepoint(mp):
                 pip_drag = True
                 pip_drag_off = (mp[0] - pip_rect.x, mp[1] - pip_rect.y)
+            elif not tab_hit and current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                ui_clicked = False
+                for bid, rect in proj_ui_rects.items():
+                    if rect.collidepoint(mp):
+                        ui_clicked = True
+                        if bid == "d_m":
+                            _set_proj_dist(proj_dist_m - 2.0)
+                        elif bid == "d_p":
+                            _set_proj_dist(proj_dist_m + 2.0)
+                        elif bid == "v_m":
+                            _set_proj_v0(proj_v0 - 2.0)
+                        elif bid == "v_p":
+                            _set_proj_v0(proj_v0 + 2.0)
+                        elif bid == "d_set":
+                            proj_entry_field = "dist"
+                            proj_entry_text = f"{proj_dist_m:.1f}"
+                        elif bid == "v_set":
+                            proj_entry_field = "v0"
+                            proj_entry_text = f"{proj_v0:.1f}"
+                        elif bid == "next_t":
+                            _spawn_proj_target(advance_num=True)
+                        break
+                if not ui_clicked and WALL_X <= mp[0] <= WALL_X + WALL_W and WALL_Y <= mp[1] <= WALL_Y + WALL_H:
+                    _fire_proj_shot()
         elif event.type == pygame.MOUSEMOTION and pip_drag:
             mp = scene_pos(event.pos)
             pip_rect.x = max(0, min(WIDTH - pip_rect.w, mp[0] - pip_drag_off[0]))
@@ -1703,6 +2039,25 @@ while running:
                             if not ok:
                                 print(f"[Setup] Camera index {d} not available/assignable")
                             break
+            elif proj_entry_field is not None:
+                if event.key == pygame.K_RETURN:
+                    try:
+                        val = float(proj_entry_text)
+                        if proj_entry_field == "dist":
+                            _set_proj_dist(val)
+                        else:
+                            _set_proj_v0(val)
+                    except ValueError:
+                        pass
+                    proj_entry_field = None
+                    proj_entry_text = ""
+                elif event.key == pygame.K_ESCAPE:
+                    proj_entry_field = None
+                    proj_entry_text = ""
+                elif event.key == pygame.K_BACKSPACE:
+                    proj_entry_text = proj_entry_text[:-1]
+                elif event.unicode and (event.unicode.isdigit() or event.unicode == "."):
+                    proj_entry_text += event.unicode
             elif distance_entry_active:
                 if event.key == pygame.K_RETURN:
                     try:
@@ -1763,11 +2118,14 @@ while running:
             elif event.key == pygame.K_SPACE:
                 laser_on = not laser_on
             elif event.key == pygame.K_RETURN:
-                fire_flash_timer = 5
-                hit_ring = 1.0
-                dot_x, dot_y = project_dot(*display_aim(servo_pan, servo_tilt), WALL_X, WALL_Y, WALL_W, WALL_H)
-                hit_x = max(WALL_X + 2, min(WALL_X + WALL_W - 2, dot_x))
-                hit_y = max(WALL_Y + 2, min(WALL_Y + WALL_H - 2, dot_y))
+                if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                    _fire_proj_shot()
+                else:
+                    fire_flash_timer = 5
+                    hit_ring = 1.0
+                    dot_x, dot_y = project_dot(*display_aim(servo_pan, servo_tilt), WALL_X, WALL_Y, WALL_W, WALL_H)
+                    hit_x = max(WALL_X + 2, min(WALL_X + WALL_W - 2, dot_x))
+                    hit_y = max(WALL_Y + 2, min(WALL_Y + WALL_H - 2, dot_y))
             elif event.key == pygame.K_1:
                 set_mode(1)
             elif event.key == pygame.K_2:
@@ -1788,16 +2146,41 @@ while running:
                           f"USER_CENTER_AZ_BIAS  = {user_az_bias:+.2f}\n"
                           f"USER_CENTER_EL_BIAS  = {user_el_bias:+.2f}")
             elif event.key == pygame.K_LEFTBRACKET:
-                cm = nudge_distance_cm(-10.0)
-                print(f"[Distance] = {cm:.0f} cm")
+                if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                    _set_proj_dist(proj_dist_m - 2.0)
+                else:
+                    cm = nudge_distance_cm(-10.0)
+                    print(f"[Distance] = {cm:.0f} cm")
             elif event.key == pygame.K_RIGHTBRACKET:
-                cm = nudge_distance_cm(10.0)
-                print(f"[Distance] = {cm:.0f} cm")
+                if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                    _set_proj_dist(proj_dist_m + 2.0)
+                else:
+                    cm = nudge_distance_cm(10.0)
+                    print(f"[Distance] = {cm:.0f} cm")
             elif event.key == pygame.K_g:
-                manual_input = "KEY" if manual_input == "STICK" else "STICK"
+                if manual_input == "STICK":
+                    manual_input = "KEY"
+                    key_proj_mode = False
+                elif manual_input == "KEY" and not key_proj_mode:
+                    key_proj_mode = True
+                    laser_on = True
+                    _spawn_proj_target(advance_num=False)
+                else:
+                    manual_input = "STICK"
+                    key_proj_mode = False
                 aim_pan = servo_pan
                 aim_tilt = servo_tilt
-                print(f"[Manual] input = {manual_input}")
+                print(f"[Manual] input = {manual_input}{' + PROJ' if key_proj_mode else ''}")
+            elif event.key == pygame.K_b:
+                set_mode(1)
+                manual_input = "KEY"
+                key_proj_mode = not key_proj_mode
+                aim_pan = servo_pan
+                aim_tilt = servo_tilt
+                if key_proj_mode:
+                    laser_on = True
+                    _spawn_proj_target(advance_num=False)
+                print(f"[Manual] Projectile mode = {'ON' if key_proj_mode else 'OFF'}")
             elif event.key == pygame.K_o:
                 _cycle_joystick()
             elif event.key == pygame.K_t:
@@ -1825,11 +2208,17 @@ while running:
             elif event.key == pygame.K_e:
                 enroll_face()
             elif event.key in (pygame.K_EQUALS, pygame.K_PLUS, pygame.K_KP_PLUS):
-                recog_threshold = max(0.05, recog_threshold - 0.02)
-                print(f"[FaceAI] match threshold = {recog_threshold:.2f}")
+                if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                    _set_proj_v0(proj_v0 + 2.0)
+                else:
+                    recog_threshold = max(0.05, recog_threshold - 0.02)
+                    print(f"[FaceAI] match threshold = {recog_threshold:.2f}")
             elif event.key == pygame.K_MINUS:
-                recog_threshold = min(0.60, recog_threshold + 0.02)
-                print(f"[FaceAI] match threshold = {recog_threshold:.2f}")
+                if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                    _set_proj_v0(proj_v0 - 2.0)
+                else:
+                    recog_threshold = min(0.60, recog_threshold + 0.02)
+                    print(f"[FaceAI] match threshold = {recog_threshold:.2f}")
             elif event.key == pygame.K_c:
                 recenter_head()
                 aim_pan = PAN_CENTRE
@@ -1842,11 +2231,14 @@ while running:
                 link.reconnect()
         elif event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:
-                fire_flash_timer = 5
-                hit_ring = 1.0
-                dot_x, dot_y = project_dot(*display_aim(servo_pan, servo_tilt), WALL_X, WALL_Y, WALL_W, WALL_H)
-                hit_x = max(WALL_X + 2, min(WALL_X + WALL_W - 2, dot_x))
-                hit_y = max(WALL_Y + 2, min(WALL_Y + WALL_H - 2, dot_y))
+                if current_mode == 1 and manual_input == "KEY" and key_proj_mode:
+                    _fire_proj_shot()
+                else:
+                    fire_flash_timer = 5
+                    hit_ring = 1.0
+                    dot_x, dot_y = project_dot(*display_aim(servo_pan, servo_tilt), WALL_X, WALL_Y, WALL_W, WALL_H)
+                    hit_x = max(WALL_X + 2, min(WALL_X + WALL_W - 2, dot_x))
+                    hit_y = max(WALL_Y + 2, min(WALL_Y + WALL_H - 2, dot_y))
         elif event.type == pygame.JOYBUTTONDOWN:
             if event.button == 3:
                 fire_flash_timer = 5
@@ -1991,6 +2383,11 @@ while running:
             aim_tilt += (target_tilt - aim_tilt) * AIM_SMOOTH
             target_pan, target_tilt = aim_pan, aim_tilt
 
+        # --- Spawn next automatic projectile target after 2x laser blink finishes ---
+        now_s = time.time()
+        if proj_respawn_at > 0.0 and now_s >= proj_respawn_at:
+            _spawn_proj_target(advance_num=True)
+
         # --- one engage state for HUD + hardware (no more screen/real mismatch) ---
         if centre_hold:                              # R: laser ON in any mode, held
             link_engage = True
@@ -2002,9 +2399,16 @@ while running:
             link_engage = hand_detected and hand_gesture == "FIST"
         else:                                        # FACE
             link_engage = face_detected
+
+        # Shoot-down double-blink override on the SAME hardware laser (F -> S -> F -> S -> F -> S)
+        blinking_shoot = (current_mode == 1 and manual_input == "KEY" and key_proj_mode and now_s < proj_blink_until)
+        if blinking_shoot:
+            el_b = now_s - proj_blink_start
+            link_engage = (0.14 <= el_b < 0.28) or (0.42 <= el_b < 0.56)
+
         # HUD always shows where the beam points in STICK mode, even disarmed.
-        # Hardware/laser still follow link_engage only.
-        show_beam = link_engage or (current_mode == 1 and manual_input == "STICK")
+        # Hardware/laser still follow link_engage only (including double blink).
+        show_beam = link_engage or (current_mode == 1 and manual_input == "STICK" and not blinking_shoot)
 
         def servo_step(pos, vel, target, dt):
             max_step = SERVO_MAX_ACCEL * dt
